@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="fr" data-ciel="jour">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ma météo">
+<meta name="theme-color" content="#1c63a8">
+<title>Ma météo</title>
+<style>
+:root{--haut:#1c63a8;--bas:#2f7fb8;--voile:rgba(0,0,0,.2);--trait:rgba(255,255,255,.22);--soleil:#ffd35c}
+html[data-ciel=nuit]{--haut:#0b1533;--bas:#26386b}
+html[data-ciel=gris]{--haut:#46586a;--bas:#5b6f80}
+html[data-ciel=pluie]{--haut:#23394d;--bas:#3f6178}
+html[data-ciel=neige]{--haut:#3f5f82;--bas:#557a9c}
+html[data-ciel=orage]{--haut:#262038;--bas:#51466f}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--haut)}
+body{margin:0;min-height:100vh;color:#fff;font:16px/1.45 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;
+padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 24px)}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(var(--haut),var(--bas))}
+main,form,#resultats,#villes{max-width:620px;margin-inline:auto}
+button,input{font:inherit;color:inherit;border:0;border-radius:14px;min-height:46px;background:var(--voile)}
+button{cursor:pointer;padding:0 14px}
+:focus-visible{outline:3px solid var(--soleil);outline-offset:2px}
+form{display:flex;gap:8px}
+input{flex:1;padding:0 14px}
+input::placeholder{color:rgba(255,255,255,.8)}
+#resultats{display:grid;gap:6px;margin-top:8px}
+#resultats button{text-align:left;padding:10px 14px}
+#villes{display:flex;gap:8px;overflow-x:auto;margin-top:10px;padding:3px}
+#villes button{flex:none;white-space:nowrap}
+#villes button[aria-pressed=true]{background:#fff;color:#15304a;font-weight:600}
+#message{min-height:1.5em;margin:12px 0 0;text-align:center}
+.maintenant{text-align:center;margin:10px 0 26px}
+h1{font-size:26px;line-height:1.15;margin:0}
+.maintenant svg{width:112px;height:112px;margin:10px auto 0;display:block}
+.temp{font-size:88px;line-height:1;font-weight:300;font-variant-numeric:tabular-nums}
+.etat{font-size:21px;margin:6px 0 0}
+#garder{margin-top:14px}
+h2{font-size:18px;margin:24px 0 8px}
+.mesures{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0;background:var(--voile);border-radius:18px;padding:14px 4px;text-align:center}
+.mesures dt{font-size:14px}.mesures dd{margin:0;font-size:18px;font-weight:600}
+#heures{display:flex;overflow-x:auto;background:var(--voile);border-radius:18px;padding:12px 6px}
+#heures div{flex:0 0 62px;text-align:center;font-variant-numeric:tabular-nums}
+#heures svg{width:32px;height:32px;display:block;margin:4px auto}
+#heures b,#heures span{display:block}
+.pluie{color:#c9ecff;font-size:14px}
+#jours{background:var(--voile);border-radius:18px;padding:2px 14px}
+details+details{border-top:1px solid var(--trait)}
+summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:5.4em 32px 3em 2.2em 1fr 2.2em;align-items:center;gap:6px;min-height:54px;font-variant-numeric:tabular-nums}
+summary::-webkit-details-marker{display:none}
+summary svg{width:32px;height:32px}
+summary b{text-align:right}
+.barre{height:6px;border-radius:3px;background:var(--trait);position:relative}
+.barre i{position:absolute;inset-block:0;border-radius:3px;background:var(--soleil)}
+details p{margin:0 0 14px;font-size:15px}
+footer{font-size:14px;margin-top:22px;text-align:center}
+footer a{color:inherit}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<form id="recherche">
+  <input id="ville" type="search" placeholder="Chercher une ville" aria-label="Chercher une ville" autocomplete="off" enterkeyhint="search">
+  <button type="button" id="position">Ma position</button>
+</form>
+<div id="resultats"></div>
+<div id="villes"></div>
+<p id="message" role="status">Chargement de la météo…</p>
+<main id="meteo" hidden>
+  <section class="maintenant">
+    <h1 id="lieu"></h1>
+    <div id="icone"></div>
+    <div class="temp" id="temp"></div>
+    <p class="etat" id="etat"></p>
+    <button id="garder"></button>
+  </section>
+  <dl class="mesures">
+    <div><dt>Ressenti</dt><dd id="ressenti"></dd></div>
+    <div><dt>Vent</dt><dd id="vent"></dd></div>
+    <div><dt>Rafales</dt><dd id="rafales"></dd></div>
+    <div><dt>Humidité</dt><dd id="humidite"></dd></div>
+  </dl>
+  <h2>Prochaines 24 heures</h2>
+  <div id="heures" tabindex="0" aria-label="Prévisions heure par heure"></div>
+  <h2>10 prochains jours</h2>
+  <div id="jours"></div>
+  <footer>Touchez un jour pour voir le détail.<br>
+  Météo : <a href="https://open-meteo.com/">Open-Meteo</a>. Lieux : <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>.</footer>
+</main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+
+/* ---------- Mémoire du téléphone ---------- */
+const lire = (cle, defaut) => { try { return JSON.parse(localStorage.getItem(cle)) ?? defaut; } catch { return defaut; } };
+const ecrire = (cle, valeur) => { try { localStorage.setItem(cle, JSON.stringify(valeur)); } catch {} };
+let lieu = lire('meteo.lieu', { nom: 'Paris', lat: 48.8534, lon: 2.3488 });
+let villes = lire('meteo.villes', []);
+let derniereMaj = 0, numero = 0, numeroRecherche = 0;
+
+/* ---------- Appel d'une API : on demande une adresse, on reçoit du JSON ---------- */
+async function appeler(adresse) {
+  const stop = new AbortController();
+  const delai = setTimeout(() => stop.abort(), 12000);
+  try {
+    const reponse = await fetch(adresse, { signal: stop.signal });
+    if (!reponse.ok) throw new Error('HTTP ' + reponse.status);
+    return await reponse.json();
+  } finally { clearTimeout(delai); }
+}
+
+/* API 1 : la météo (Open-Meteo, sans clé) */
+const demanderMeteo = l => appeler('https://api.open-meteo.com/v1/forecast?' + new URLSearchParams({
+  latitude: l.lat, longitude: l.lon,
+  current: 'temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m,wind_gusts_10m',
+  hourly: 'temperature_2m,precipitation_probability,weather_code,is_day',
+  daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max,sunrise,sunset,uv_index_max',
+  timezone: 'auto', forecast_days: 10
+}));
+
+/* API 2 : nom de ville -> coordonnées (Open-Meteo Geocoding, sans clé) */
+const chercherVille = nom => appeler('https://geocoding-api.open-meteo.com/v1/search?' +
+  new URLSearchParams({ name: nom, count: 6, language: 'fr' }));
+
+/* API 3 : coordonnées GPS -> nom de ville (Nominatim / OpenStreetMap, sans clé) */
+async function nommer(lat, lon) {
+  try {
+    const r = await appeler('https://nominatim.openstreetmap.org/reverse?' +
+      new URLSearchParams({ lat, lon, format: 'jsonv2', zoom: 10, 'accept-language': 'fr' }));
+    return r.name || 'Ma position';
+  } catch { return 'Ma position'; }
+}
+
+/* ---------- Codes météo -> texte, dessin, couleur du ciel ---------- */
+const TEXTES = { 0:'Ciel dégagé',1:'Plutôt dégagé',2:'Partiellement nuageux',3:'Couvert',45:'Brouillard',48:'Brouillard givrant',
+  51:'Bruine légère',53:'Bruine',55:'Forte bruine',56:'Bruine verglaçante',57:'Forte bruine verglaçante',
+  61:'Pluie faible',63:'Pluie',65:'Forte pluie',66:'Pluie verglaçante',67:'Forte pluie verglaçante',
+  71:'Neige faible',73:'Neige',75:'Forte neige',77:'Grains de neige',80:'Averses légères',81:'Averses',82:'Violentes averses',
+  85:'Averses de neige',86:'Fortes averses de neige',95:'Orage',96:'Orage avec grêle',97:'Orage violent',99:'Orage avec forte grêle' };
+const famille = c => c <= 1 ? 'clair' : c === 2 ? 'mixte' : c === 3 ? 'gris' : c < 50 ? 'brouillard'
+  : (c >= 71 && c <= 77) || c === 85 || c === 86 ? 'neige' : c >= 95 ? 'orage' : 'pluie';
+function dessin(code, jour) {
+  const f = famille(code), petit = f === 'mixte';
+  const astre = jour
+    ? `<g transform="${petit ? 'translate(9 -7) scale(.75)' : ''}" stroke="#ffd35c" stroke-width="4" stroke-linecap="round"><circle cx="32" cy="32" r="12" fill="#ffd35c" stroke="none"/>${
+        [0,45,90,135,180,225,270,315].map(a => `<path d="M32 13V8" transform="rotate(${a} 32 32)"/>`).join('')}</g>`
+    : `<path transform="${petit ? 'translate(16 -4) scale(.75)' : ''}" fill="#ffe9ad" d="M40 46A19 19 0 0 1 27 12a19 19 0 1 0 25 27 19 19 0 0 1-12 7z"/>`;
+  const nuage = `<path fill="${f === 'mixte' ? '#fff' : '#dfe8ef'}" d="M18 44a10 10 0 0 1 0-20 14 14 0 0 1 27-3 11.500 11.500 0 0 1 1 23z"/>`;
+  const bas = { pluie:'<path stroke="#9fdcff" stroke-width="4" stroke-linecap="round" d="M21 50l-3 8M33 50l-3 8M45 50l-3 8"/>',
+    neige:'<g fill="#fff"><circle cx="20" cy="54" r="3"/><circle cx="32" cy="58" r="3"/><circle cx="44" cy="54" r="3"/></g>',
+    orage:'<path fill="#ffd35c" d="M34 40l-11 14h8l-3 10 12-15h-8z"/>',
+    brouillard:'<path stroke="#dfe8ef" stroke-width="4" stroke-linecap="round" d="M14 51h36M20 59h24"/>' }[f] || '';
+  return `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">${f === 'clair' ? astre : (petit ? astre : '') + nuage + bas}</svg>`;
+}
+
+/* ---------- Affichage ---------- */
+const arrondi = v => v == null ? '–' : Math.round(v) + 0;
+const degres = v => arrondi(v) + '°';
+const heure = t => t.slice(11, 16).replace(/^0/, '').replace(':', '\u00a0h\u00a0');
+function nomJour(date, i) {
+  if (i === 0) return 'Aujourd’hui';
+  const [a, m, j] = date.split('-').map(Number);
+  const s = new Date(a, m - 1, j).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' });
+  return s[0].toUpperCase() + s.slice(1);
+}
+function afficher(d, l) {
+  const c = d.current, h = d.hourly, j = d.daily, f = famille(c.weather_code);
+  document.documentElement.dataset.ciel = ['pluie','neige','orage'].includes(f) ? f : !c.is_day ? 'nuit' : ['gris','brouillard'].includes(f) ? 'gris' : 'jour';
+  $('lieu').textContent = l.nom;
+  $('icone').innerHTML = dessin(c.weather_code, c.is_day);
+  $('temp').textContent = degres(c.temperature_2m);
+  $('etat').textContent = TEXTES[c.weather_code] || 'Temps variable';
+  $('ressenti').textContent = degres(c.apparent_temperature);
+  $('vent').textContent = arrondi(c.wind_speed_10m) + ' km/h';
+  $('rafales').textContent = arrondi(c.wind_gusts_10m) + ' km/h';
+  $('humidite').textContent = arrondi(c.relative_humidity_2m) + ' %';
+
+  const debut = Math.max(0, h.time.findIndex(t => t.slice(0, 13) === c.time.slice(0, 13)));
+  $('heures').innerHTML = h.time.slice(debut, debut + 24).map((t, k) => {
+    const i = debut + k, p = h.precipitation_probability[i];
+    return `<div><span>${k ? Number(t.slice(11, 13)) + ' h' : 'Actuel'}</span>${dessin(h.weather_code[i], h.is_day[i])}<b>${degres(h.temperature_2m[i])}</b><span class="pluie">${arrondi(p)} %</span></div>`;
+  }).join('');
+
+  const mini = Math.min(...j.temperature_2m_min), maxi = Math.max(...j.temperature_2m_max), ecart = maxi - mini || 1;
+  $('jours').innerHTML = j.time.map((t, i) => {
+    const bas = j.temperature_2m_min[i], haut = j.temperature_2m_max[i];
+    return `<details><summary><span>${nomJour(t, i)}</span>${dessin(j.weather_code[i], 1)}<span class="pluie">${arrondi(j.precipitation_probability_max[i])} %</span><b>${degres(bas)}</b><span class="barre"><i style="left:${(bas - mini) / ecart * 100}%;right:${(maxi - haut) / ecart * 100}%"></i></span><b>${degres(haut)}</b></summary>
+    <p>${TEXTES[j.weather_code[i]] || 'Temps variable'}. Précipitations : ${String(j.precipitation_sum[i] ?? '–').replace('.', ',')} mm. Rafales : ${arrondi(j.wind_gusts_10m_max[i])} km/h. Indice UV : ${arrondi(j.uv_index_max[i])}. Soleil de ${heure(j.sunrise[i])} à ${heure(j.sunset[i])}.</p></details>`;
+  }).join('');
+  $('meteo').hidden = false;
+  boutons();
+}
+const memeLieu = (a, b) => Math.abs(a.lat - b.lat) < .01 && Math.abs(a.lon - b.lon) < .01;
+function boutons() {
+  $('garder').textContent = villes.some(v => memeLieu(v, lieu)) ? 'Retirer de mes villes' : 'Garder cette ville';
+  $('villes').replaceChildren(...villes.map(v => {
+    const b = document.createElement('button');
+    b.textContent = v.nom;
+    b.setAttribute('aria-pressed', memeLieu(v, lieu));
+    b.onclick = () => charger(v);
+    return b;
+  }));
+}
+
+/* ---------- Chargement, avec secours hors connexion ---------- */
+const moment = ms => new Date(ms).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+async function charger(nouveau) {
+  const moi = ++numero;
+  lieu = nouveau; ecrire('meteo.lieu', lieu); boutons();
+  $('message').textContent = 'Mise à jour…';
+  const cle = 'meteo.donnees.' + lieu.lat.toFixed(2) + ',' + lieu.lon.toFixed(2);
+  try {
+    const d = await demanderMeteo(nouveau);
+    if (moi !== numero) return;
+    afficher(d, nouveau);
+    derniereMaj = Date.now();
+    ecrire(cle, { d, quand: derniereMaj });
+    $('message').textContent = 'Mis à jour le ' + moment(derniereMaj);
+  } catch (e) {
+    if (moi !== numero) return;
+    derniereMaj = 0;
+    const garde = lire(cle, null);
+    if (garde) { afficher(garde.d, nouveau); $('message').textContent = 'Connexion impossible. Données du ' + moment(garde.quand) + '.'; }
+    else { $('meteo').hidden = true; $('message').textContent = 'Météo indisponible pour ' + nouveau.nom + '. Vérifiez la connexion, puis réessayez.'; }
+  }
+}
+
+/* ---------- Boutons ---------- */
+$('recherche').onsubmit = async e => {
+  e.preventDefault();
+  const nom = $('ville').value.trim(), moi = ++numeroRecherche;
+  if (nom.length < 2) return;
+  $('resultats').textContent = 'Recherche…';
+  try {
+    const r = await chercherVille(nom);
+    if (moi !== numeroRecherche) return;
+    if (!r.results) { $('resultats').textContent = 'Aucune ville trouvée. Vérifiez l’orthographe.'; return; }
+    $('resultats').replaceChildren(...r.results.map(v => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = [v.name, v.admin1, v.country].filter(Boolean).join(', ');
+      b.onclick = () => { $('resultats').replaceChildren(); $('ville').value = ''; charger({ nom: v.name, lat: v.latitude, lon: v.longitude }); };
+      return b;
+    }));
+  } catch { if (moi === numeroRecherche) $('resultats').textContent = 'Recherche impossible. Vérifiez la connexion.'; }
+};
+$('ville').oninput = () => { if (!$('ville').value) { numeroRecherche++; $('resultats').replaceChildren(); } };
+$('position').onclick = () => {
+  if (!navigator.geolocation) { $('message').textContent = 'Localisation non disponible sur cet appareil.'; return; }
+  $('message').textContent = 'Recherche de votre position…';
+  navigator.geolocation.getCurrentPosition(async p => {
+    /* arrondi à 1 km environ : suffisant pour la météo, et plus discret */
+    const lat = +p.coords.latitude.toFixed(2), lon = +p.coords.longitude.toFixed(2);
+    charger({ nom: await nommer(lat, lon), lat, lon });
+  }, () => { $('message').textContent = 'Position refusée ou introuvable. Cherchez votre ville par son nom.'; },
+  { timeout: 15000, maximumAge: 300000 });
+};
+$('garder').onclick = () => {
+  villes = villes.some(v => memeLieu(v, lieu)) ? villes.filter(v => !memeLieu(v, lieu)) : [...villes, lieu];
+  ecrire('meteo.villes', villes); boutons();
+};
+/* Au retour dans l'appli, on rafraîchit si les données ont plus de 10 minutes */
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - derniereMaj > 600000) charger(lieu); });
+charger(lieu);
+}
+</script>
+</body>
+</html>
