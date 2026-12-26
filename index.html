@@ -41,7 +41,11 @@ h1{font-size:26px;line-height:1.15;margin:0}
 #garder{margin-top:14px}
 h2{font-size:18px;margin:24px 0 8px}
 .mesures{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0;background:var(--voile);border-radius:18px;padding:14px 4px;text-align:center}
-.mesures dt{font-size:14px}.mesures dd{margin:0;font-size:18px;font-weight:600}
+.mesures .large{grid-column:1/-1;border-top:1px solid var(--trait);margin:12px 12px 0;padding-top:10px}.mesures dt{font-size:14px}.mesures dd{margin:0;font-size:18px;font-weight:600}
+.averse{background:var(--voile);border-radius:18px;padding:14px}.averse p{margin:0;font-weight:600}
+#averseBarres{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;margin-top:12px}
+#averseBarres div{height:52px;display:flex;align-items:flex-end;border-bottom:2px solid var(--trait)}#averseBarres i{display:block;width:100%;background:#9fdcff;border-radius:4px 4px 0 0}
+#averseBarres span{grid-column:span 2;font-size:14px;font-variant-numeric:tabular-nums}
 #heures{display:flex;overflow-x:auto;background:var(--voile);border-radius:18px;padding:12px 6px}
 #heures div{flex:0 0 62px;text-align:center;font-variant-numeric:tabular-nums}
 #heures svg{width:32px;height:32px;display:block;margin:4px auto}
@@ -82,7 +86,12 @@ footer a{color:inherit}
     <div><dt>Vent</dt><dd id="vent"></dd></div>
     <div><dt>Rafales</dt><dd id="rafales"></dd></div>
     <div><dt>Humidité</dt><dd id="humidite"></dd></div>
+    <div class="large"><dt>Pression</dt><dd id="pression"></dd></div>
   </dl>
+  <section id="averse" hidden>
+    <h2>Pluie dans les 2 heures</h2>
+    <div class="averse"><p id="averseTexte"></p><div id="averseBarres" aria-hidden="true"></div></div>
+  </section>
   <h2>Prochaines 24 heures</h2>
   <div id="heures" tabindex="0" aria-label="Prévisions heure par heure"></div>
   <h2>10 prochains jours</h2>
@@ -116,9 +125,10 @@ async function appeler(adresse) {
 /* API 1 : la météo (Open-Meteo, sans clé) */
 const demanderMeteo = l => appeler('https://api.open-meteo.com/v1/forecast?' + new URLSearchParams({
   latitude: l.lat, longitude: l.lon,
-  current: 'temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m,wind_gusts_10m',
-  hourly: 'temperature_2m,precipitation_probability,weather_code,is_day',
+  current: 'temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,pressure_msl',
+  hourly: 'temperature_2m,precipitation_probability,weather_code,is_day,pressure_msl',
   daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max,sunrise,sunset,uv_index_max',
+  minutely_15: 'precipitation', forecast_minutely_15: 10,
   timezone: 'auto', forecast_days: 10
 }));
 
@@ -167,6 +177,22 @@ function nomJour(date, i) {
   const s = new Date(a, m - 1, j).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' });
   return s[0].toUpperCase() + s.slice(1);
 }
+/* Pluie des 2 prochaines heures : chaque valeur est la pluie tombée pendant les 15 minutes qui précèdent l'heure indiquée */
+function pluie2h(d) {
+  const m = d.minutely_15, instant = t => Date.parse(t + ':00Z') - (d.utc_offset_seconds || 0) * 1000;
+  const q = !m ? [] : m.time.map((t, i) => ({ fin: t, debut: new Date(Date.parse(t + ':00Z') - 9e5).toISOString().slice(0, 16), mm: m.precipitation[i], reste: instant(t) > Date.now() }))
+    .filter(x => x.reste && x.mm != null).slice(0, 8);
+  $('averse').hidden = q.length < 8; /* données trop anciennes ou absentes : on n'affiche rien plutôt qu'une info fausse */
+  if (q.length < 8) return;
+  const mouille = x => x.mm >= .1, premier = q.findIndex(mouille), nom = d.current.temperature_2m <= 2 ? 'Pluie ou neige' : 'Pluie';
+  const fin = q.findIndex((x, i) => i > premier && !mouille(x));
+  $('averseTexte').textContent = premier < 0 ? 'Rien de prévu.'
+    : (premier ? nom + ' vers ' + heure(q[premier].debut) : nom + ' maintenant ou très bientôt') + (fin < 0 ? ', au moins jusqu’à ' + heure(q[7].fin) + '.' : ', jusque vers ' + heure(q[fin].debut) + '.');
+  const max = Math.max(1, ...q.map(x => x.mm));
+  $('averseBarres').hidden = premier < 0;
+  $('averseBarres').innerHTML = q.map(x => `<div><i style="height:${mouille(x) ? Math.max(8, x.mm / max * 100) : 0}%"></i></div>`).join('') +
+    q.filter((x, i) => i % 2 === 0).map(x => `<span>${heure(x.debut)}</span>`).join('');
+}
 function afficher(d, l) {
   const c = d.current, h = d.hourly, j = d.daily, f = famille(c.weather_code);
   document.documentElement.dataset.ciel = ['pluie','neige','orage'].includes(f) ? f : !c.is_day ? 'nuit' : ['gris','brouillard'].includes(f) ? 'gris' : 'jour';
@@ -180,6 +206,12 @@ function afficher(d, l) {
   $('humidite').textContent = arrondi(c.relative_humidity_2m) + ' %';
 
   const debut = Math.max(0, h.time.findIndex(t => t.slice(0, 13) === c.time.slice(0, 13)));
+  pluie2h(d);
+  /* Pression au niveau de la mer, et son évolution prévue sur 3 heures */
+  const dans3h = h.pressure_msl?.[debut + 3], ecartP = dans3h - c.pressure_msl;
+  $('pression').textContent = c.pressure_msl == null ? '–' : Math.round(c.pressure_msl).toLocaleString('fr-FR') + ' hPa' +
+    (dans3h == null ? '' : ecartP >= 1 ? ', en hausse' : ecartP <= -1 ? ', en baisse' : ', stable');
+
   $('heures').innerHTML = h.time.slice(debut, debut + 24).map((t, k) => {
     const i = debut + k, p = h.precipitation_probability[i];
     return `<div><span>${k ? Number(t.slice(11, 13)) + ' h' : 'Actuel'}</span>${dessin(h.weather_code[i], h.is_day[i])}<b>${degres(h.temperature_2m[i])}</b><span class="pluie">${arrondi(p)} %</span></div>`;
